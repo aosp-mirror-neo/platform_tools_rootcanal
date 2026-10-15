@@ -89,6 +89,9 @@ tests = [
     "LMP.LIH.BV_17_C",
     "LMP.LIH.BV_19_C",
     "LMP.LIH.BV_20_C",
+    "LMP.LIH.BV_43_C",
+    "LMP.LIH.BV_44_C",
+    "LMP.LIH.BV_45_C",
     "LMP.LIH.BV_78_C",
     "LMP.LIH.BV_79_C",
     "LMP.LIH.BV_142_C",
@@ -104,6 +107,7 @@ tests = [
     "LL.le_encryption",
     "LMP.connection_keepalive",
     "LMP.page_collision",
+    "LMP.sco_connection",
     "LMP.sniff_mode",
 ]
 
