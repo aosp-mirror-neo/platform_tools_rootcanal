@@ -1126,6 +1126,12 @@ void BrEdrController::Reset() {
 
   // DisconnectAll does not close the local connection contexts.
   connections_.Reset([this](TaskId task_id) { CancelScheduledTask(task_id); });
+  if (properties_.quirks.use_nonzero_connection_handles) {
+    // Hold handle 0 captive in acl_connections_ so GetUnusedHandle() skips 0
+    // both on initial allocation and after wrapping around 256 connections.
+    uint16_t handle = connections_.CreateConnection(Address::kEmpty, Address::kEmpty);
+    ASSERT(handle == 0);
+  }
 
   host_supported_features_ = 0;
   le_host_support_ = false;
@@ -1381,6 +1387,13 @@ BrEdrController::BrEdrController(const Address& address, const ControllerPropert
                     controller->SendLinkLayerPacket(model::packets::LmpBuilder::Create(
                             source, dest, std::vector(data, data + len)));
                   }};
+
+  if (properties_.quirks.use_nonzero_connection_handles) {
+    // Hold handle 0 captive in acl_connections_ so GetUnusedHandle() skips 0
+    // both on initial allocation and after wrapping around 256 connections.
+    uint16_t handle = connections_.CreateConnection(Address::kEmpty, Address::kEmpty);
+    ASSERT(handle == 0);
+  }
 
   lm_.reset(link_manager_create(controller_ops_));
 }
