@@ -136,6 +136,8 @@ bool operator==(AdTypeFilter const& lhs, AdTypeFilter const& rhs) {
 namespace rootcanal {
 
 using bluetooth::hci::ApcfAction;
+using bluetooth::hci::ApcfFeatureSelection;
+using bluetooth::hci::DeliveryMode;
 
 ErrorCode LeController::LeApcfEnable(bool apcf_enable) {
   apcf_scanner_.enable = apcf_enable;
@@ -150,9 +152,58 @@ ErrorCode LeController::LeApcfAddFilteringParameters(
         uint16_t num_of_tracking_entries, uint8_t* apcf_available_spaces) {
   *apcf_available_spaces = properties_.le_apcf_filter_list_size - apcf_scanner_.filters.size();
 
+  if (apcf_filter_index >= properties_.le_apcf_filter_list_size) {
+    INFO(id_, "apcf filter index {} is out of bounds", apcf_filter_index);
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
   if (apcf_scanner_.HasFilterIndex(apcf_filter_index)) {
     INFO(id_, "apcf filter index {} already configured", apcf_filter_index);
     return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
+  if ((apcf_feature_selection & ~0x01ff) != 0) {
+    INFO(id_, "apcf feature selection {:#x} sets reserved bits", apcf_feature_selection);
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
+  if ((apcf_feature_selection &
+       static_cast<uint16_t>(ApcfFeatureSelection::TRANSPORT_DISCOVERY_DATA)) != 0) {
+    INFO(id_, "apcf transport discovery data filter is not supported");
+    return ErrorCode::UNSUPPORTED_FEATURE_OR_PARAMETER_VALUE;
+  }
+
+  if (apcf_filter_logic_type > 0x01) {
+    INFO(id_, "invalid apcf filter logic type {:#x}", apcf_filter_logic_type);
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
+  switch (delivery_mode) {
+    case DeliveryMode::IMMEDIATE:
+      break;
+    case DeliveryMode::ONFOUND: {
+      if (num_of_tracking_entries == 0) {
+        INFO(id_, "invalid apcf num_of_tracking_entries {}", num_of_tracking_entries);
+        return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+      }
+      size_t used_tracking_entries = 0;
+      for (const auto& filter : apcf_scanner_.filters) {
+        if (filter.delivery_mode == DeliveryMode::ONFOUND) {
+          used_tracking_entries += filter.num_of_tracking_entries;
+        }
+      }
+      if (used_tracking_entries + num_of_tracking_entries >
+          properties_.le_apcf_num_of_tracked_advertisers) {
+        INFO(id_, "reached max number of apcf tracked advertisers");
+        return ErrorCode::MEMORY_CAPACITY_EXCEEDED;
+      }
+      break;
+    }
+    case DeliveryMode::BATCHED:
+      INFO(id_, "apcf batched delivery mode is not supported");
+      return ErrorCode::UNSUPPORTED_FEATURE_OR_PARAMETER_VALUE;
+    default:
+      return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
   }
 
   if (*apcf_available_spaces == 0) {
