@@ -6,6 +6,7 @@ package {
         "//tools/netsim:__subpackages__",
         ":__subpackages__",
     ],
+    default_team: "trendy_team_bluetooth",
 }
 
 cc_defaults {
