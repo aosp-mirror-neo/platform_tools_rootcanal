@@ -22,7 +22,7 @@ fn main() {
     generate_module(&PathBuf::from("llcp_packets.pdl").canonicalize().unwrap());
     generate_module(&PathBuf::from("hci_packets.pdl").canonicalize().unwrap());
     generate_module(
-        &PathBuf::from("../packets/link_layer_packets.pdl")
+        &PathBuf::from("link_layer_packets.pdl")
             .canonicalize()
             .unwrap(),
     );

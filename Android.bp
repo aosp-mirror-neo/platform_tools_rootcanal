@@ -136,6 +136,7 @@ cc_library_static {
 // compatible with Python or Rust.
 cc_library_host_shared {
     name: "lib_rootcanal_ffi",
+    stem: "librootcanal_ffi",
     defaults: [
         "rootcanal_defaults",
     ],
@@ -313,14 +314,10 @@ cc_binary_host {
         "desktop/root_canal_main.cc",
         "desktop/test_environment.cc",
     ],
-    shared_libs: [
-        "libunwindstack",
-    ],
     whole_static_libs: [
         "libbt-rootcanal",
     ],
     static_libs: [
-        "breakpad_client",
         "fmtlib",
         "libcrypto",
         "libgflags",
