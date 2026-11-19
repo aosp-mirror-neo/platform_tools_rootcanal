@@ -71,6 +71,7 @@ python_library_host {
         ":llcp_packets_python3_gen",
         ":lmp_packets_python3_gen",
         "__init__.py",
+        "binaries.py",
         "bluetooth.py",
         "controller.py",
         "packets/__init__.py",
