@@ -2951,7 +2951,7 @@ void DualModeController::LeApcf(CommandView command) {
         case bluetooth::hci::ApcfAction::ADD: {
           auto subsubcommand_view =
                   bluetooth::hci::LeApcfAddFilteringParametersView::Create(subcommand_view);
-          CHECK_PACKET_VIEW(subcommand_view);
+          CHECK_PACKET_VIEW(subsubcommand_view);
           status = le_controller_.LeApcfAddFilteringParameters(
                   subsubcommand_view.GetApcfFilterIndex(),
                   subsubcommand_view.GetApcfFeatureSelection(),
@@ -2966,7 +2966,7 @@ void DualModeController::LeApcf(CommandView command) {
         case bluetooth::hci::ApcfAction::DELETE: {
           auto subsubcommand_view =
                   bluetooth::hci::LeApcfDeleteFilteringParametersView::Create(subcommand_view);
-          CHECK_PACKET_VIEW(subcommand_view);
+          CHECK_PACKET_VIEW(subsubcommand_view);
           status = le_controller_.LeApcfDeleteFilteringParameters(
                   subsubcommand_view.GetApcfFilterIndex(), &apcf_available_spaces);
           break;
@@ -2974,7 +2974,7 @@ void DualModeController::LeApcf(CommandView command) {
         case bluetooth::hci::ApcfAction::CLEAR: {
           auto subsubcommand_view =
                   bluetooth::hci::LeApcfClearFilteringParametersView::Create(subcommand_view);
-          CHECK_PACKET_VIEW(subcommand_view);
+          CHECK_PACKET_VIEW(subsubcommand_view);
           status = le_controller_.LeApcfClearFilteringParameters(&apcf_available_spaces);
           break;
         }
@@ -3002,7 +3002,7 @@ void DualModeController::LeApcf(CommandView command) {
         case bluetooth::hci::ApcfAction::ADD: {
           auto subsubcommand_view =
                   bluetooth::hci::LeApcfAddBroadcasterAddressView::Create(subcommand_view);
-          CHECK_PACKET_VIEW(subcommand_view);
+          CHECK_PACKET_VIEW(subsubcommand_view);
           status = le_controller_.LeApcfBroadcasterAddress(
                   bluetooth::hci::ApcfAction::ADD, subsubcommand_view.GetApcfFilterIndex(),
                   subsubcommand_view.GetApcfBroadcasterAddress(),
@@ -3012,7 +3012,7 @@ void DualModeController::LeApcf(CommandView command) {
         case bluetooth::hci::ApcfAction::DELETE: {
           auto subsubcommand_view =
                   bluetooth::hci::LeApcfDeleteBroadcasterAddressView::Create(subcommand_view);
-          CHECK_PACKET_VIEW(subcommand_view);
+          CHECK_PACKET_VIEW(subsubcommand_view);
           status = le_controller_.LeApcfBroadcasterAddress(
                   bluetooth::hci::ApcfAction::DELETE, subsubcommand_view.GetApcfFilterIndex(),
                   subsubcommand_view.GetApcfBroadcasterAddress(),
@@ -3022,7 +3022,7 @@ void DualModeController::LeApcf(CommandView command) {
         case bluetooth::hci::ApcfAction::CLEAR: {
           auto subsubcommand_view =
                   bluetooth::hci::LeApcfClearBroadcasterAddressView::Create(subcommand_view);
-          CHECK_PACKET_VIEW(subcommand_view);
+          CHECK_PACKET_VIEW(subsubcommand_view);
           status = le_controller_.LeApcfBroadcasterAddress(
                   bluetooth::hci::ApcfAction::CLEAR, subsubcommand_view.GetApcfFilterIndex(),
                   Address(), bluetooth::hci::ApcfApplicationAddressType::NOT_APPLICABLE,
