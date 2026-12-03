@@ -16,7 +16,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "hci/address.h"
 #include "model/controller/le_controller.h"
@@ -36,6 +38,16 @@ public:
   ~LeApcfTest() override = default;
 
 protected:
+  // Configure the filter with the selected index, the filter is required
+  // to add entries to the feature filter lists.
+  void AddFilter(uint8_t filter_index) {
+    uint8_t spaces = 0;
+    ASSERT_EQ(controller_.LeApcfAddFilteringParameters(filter_index, 0, 0, 0, 129,
+                                                       DeliveryMode::IMMEDIATE, 0, 0, 0, 0, 0,
+                                                       &spaces),
+              ErrorCode::SUCCESS);
+  }
+
   Address address_{0};
   ControllerProperties properties_{};
   LeController controller_{address_, properties_};
@@ -120,6 +132,229 @@ TEST_F(LeApcfTest, SetFilteringParametersValidation) {
   EXPECT_EQ(controller_.LeApcfAddFilteringParameters(1, 0, 0, 0, 129, DeliveryMode::ONFOUND, 1000,
                                                      1, 129, 10000, 1, &spaces),
             ErrorCode::SUCCESS);
+}
+
+TEST_F(LeApcfTest, BroadcasterAddressValidation) {
+  uint8_t spaces = 0;
+  AddFilter(0);
+
+  // Invalid application address type (> 0x02).
+  auto invalid_address_type = static_cast<ApcfApplicationAddressType>(0x03);
+  EXPECT_EQ(controller_.LeApcfBroadcasterAddress(ApcfAction::ADD, 0, Address(),
+                                                 invalid_address_type, &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(controller_.LeApcfBroadcasterAddress(ApcfAction::DELETE, 0, Address(),
+                                                 invalid_address_type, &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(spaces, 16u);
+
+  // Unknown filter_index.
+  EXPECT_EQ(controller_.LeApcfBroadcasterAddress(ApcfAction::ADD, 1, Address(),
+                                                 ApcfApplicationAddressType::PUBLIC, &spaces),
+            ErrorCode::UNKNOWN_CONNECTION);
+
+  for (auto address_type :
+       {ApcfApplicationAddressType::PUBLIC, ApcfApplicationAddressType::RANDOM,
+        ApcfApplicationAddressType::NOT_APPLICABLE}) {
+    EXPECT_EQ(controller_.LeApcfBroadcasterAddress(ApcfAction::ADD, 0, Address(), address_type,
+                                                   &spaces),
+              ErrorCode::SUCCESS);
+  }
+  EXPECT_EQ(spaces, 13u);
+
+  ASSERT_EQ(controller_.LeApcfBroadcasterAddress(ApcfAction::DELETE, 0, Address(),
+                                                 ApcfApplicationAddressType::RANDOM, &spaces),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 14u);
+
+  // The address type is ignored when the action is CLEAR.
+  ASSERT_EQ(controller_.LeApcfBroadcasterAddress(ApcfAction::CLEAR, 0, Address(),
+                                                 invalid_address_type, &spaces),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 16u);
+}
+
+TEST_F(LeApcfTest, ServiceUuidValidation) {
+  uint8_t spaces = 0;
+  AddFilter(0);
+
+  // The payload contains a 16, 32, or 128 bit UUID and a mask of the same size.
+  for (size_t size : {0, 2, 3, 6, 16, 33}) {
+    EXPECT_EQ(controller_.LeApcfServiceUuid(ApcfAction::ADD, 0, std::vector<uint8_t>(size),
+                                            &spaces),
+              ErrorCode::INVALID_HCI_COMMAND_PARAMETERS)
+            << "size=" << size;
+    EXPECT_EQ(controller_.LeApcfServiceUuid(ApcfAction::DELETE, 0, std::vector<uint8_t>(size),
+                                            &spaces),
+              ErrorCode::INVALID_HCI_COMMAND_PARAMETERS)
+            << "size=" << size;
+  }
+  EXPECT_EQ(spaces, 16u);
+
+  for (size_t size : {4, 8, 32}) {
+    EXPECT_EQ(controller_.LeApcfServiceUuid(ApcfAction::ADD, 0, std::vector<uint8_t>(size),
+                                            &spaces),
+              ErrorCode::SUCCESS)
+            << "size=" << size;
+  }
+  EXPECT_EQ(spaces, 13u);
+
+  ASSERT_EQ(controller_.LeApcfServiceUuid(ApcfAction::DELETE, 0, std::vector<uint8_t>(4), &spaces),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 14u);
+
+  // The payload is empty when the action is CLEAR.
+  EXPECT_EQ(controller_.LeApcfServiceUuid(ApcfAction::CLEAR, 0, std::vector<uint8_t>(3), &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(spaces, 14u);
+  ASSERT_EQ(controller_.LeApcfServiceUuid(ApcfAction::CLEAR, 0, {}, &spaces), ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 16u);
+}
+
+TEST_F(LeApcfTest, ServiceSolicitationUuidValidation) {
+  uint8_t spaces = 0;
+  AddFilter(0);
+
+  for (size_t size : {0, 2, 3, 6, 16, 33}) {
+    EXPECT_EQ(controller_.LeApcfServiceSolicitationUuid(ApcfAction::ADD, 0,
+                                                        std::vector<uint8_t>(size), &spaces),
+              ErrorCode::INVALID_HCI_COMMAND_PARAMETERS)
+            << "size=" << size;
+  }
+
+  for (size_t size : {4, 8, 32}) {
+    EXPECT_EQ(controller_.LeApcfServiceSolicitationUuid(ApcfAction::ADD, 0,
+                                                        std::vector<uint8_t>(size), &spaces),
+              ErrorCode::SUCCESS)
+            << "size=" << size;
+  }
+  EXPECT_EQ(spaces, 13u);
+
+  // The payload is empty when the action is CLEAR.
+  EXPECT_EQ(controller_.LeApcfServiceSolicitationUuid(ApcfAction::CLEAR, 0,
+                                                      std::vector<uint8_t>(3), &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(spaces, 13u);
+  ASSERT_EQ(controller_.LeApcfServiceSolicitationUuid(ApcfAction::CLEAR, 0, {}, &spaces),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 16u);
+}
+
+TEST_F(LeApcfTest, LocalNameValidation) {
+  uint8_t spaces = 0;
+  AddFilter(0);
+
+  // The local name is not empty and at most 29 octets long.
+  EXPECT_EQ(controller_.LeApcfLocalName(ApcfAction::ADD, 0, {}, &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(controller_.LeApcfLocalName(ApcfAction::ADD, 0, std::vector<uint8_t>(30, 'a'),
+                                        &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(controller_.LeApcfLocalName(ApcfAction::DELETE, 0, {}, &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(spaces, 16u);
+
+  ASSERT_EQ(controller_.LeApcfLocalName(ApcfAction::ADD, 0, std::vector<uint8_t>(1, 'a'), &spaces),
+            ErrorCode::SUCCESS);
+  ASSERT_EQ(controller_.LeApcfLocalName(ApcfAction::ADD, 0, std::vector<uint8_t>(29, 'a'),
+                                        &spaces),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 14u);
+
+  // The payload is empty when the action is CLEAR.
+  EXPECT_EQ(controller_.LeApcfLocalName(ApcfAction::CLEAR, 0, std::vector<uint8_t>(30, 'a'),
+                                        &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(spaces, 14u);
+  ASSERT_EQ(controller_.LeApcfLocalName(ApcfAction::CLEAR, 0, {}, &spaces), ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 16u);
+}
+
+TEST_F(LeApcfTest, ManufacturerDataValidation) {
+  uint8_t spaces = 0;
+  AddFilter(0);
+
+  // The payload contains at least the company identifier and its mask,
+  // and the data and the mask have the same size.
+  for (size_t size : {0, 2, 3, 5}) {
+    EXPECT_EQ(controller_.LeApcfManufacturerData(ApcfAction::ADD, 0, std::vector<uint8_t>(size),
+                                                 &spaces),
+              ErrorCode::INVALID_HCI_COMMAND_PARAMETERS)
+            << "size=" << size;
+  }
+  EXPECT_EQ(spaces, 16u);
+
+  for (size_t size : {4, 6}) {
+    EXPECT_EQ(controller_.LeApcfManufacturerData(ApcfAction::ADD, 0, std::vector<uint8_t>(size),
+                                                 &spaces),
+              ErrorCode::SUCCESS)
+            << "size=" << size;
+  }
+  EXPECT_EQ(spaces, 14u);
+
+  // The payload is empty when the action is CLEAR.
+  EXPECT_EQ(controller_.LeApcfManufacturerData(ApcfAction::CLEAR, 0, std::vector<uint8_t>(3),
+                                               &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(spaces, 14u);
+  ASSERT_EQ(controller_.LeApcfManufacturerData(ApcfAction::CLEAR, 0, {}, &spaces),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 16u);
+}
+
+TEST_F(LeApcfTest, ServiceDataValidation) {
+  uint8_t spaces = 0;
+  AddFilter(0);
+
+  // The data and the mask have the same size.
+  for (size_t size : {1, 3}) {
+    EXPECT_EQ(controller_.LeApcfServiceData(ApcfAction::ADD, 0, std::vector<uint8_t>(size),
+                                            &spaces),
+              ErrorCode::INVALID_HCI_COMMAND_PARAMETERS)
+            << "size=" << size;
+  }
+  EXPECT_EQ(spaces, 16u);
+
+  // The service data may be empty.
+  for (size_t size : {0, 4}) {
+    EXPECT_EQ(controller_.LeApcfServiceData(ApcfAction::ADD, 0, std::vector<uint8_t>(size),
+                                            &spaces),
+              ErrorCode::SUCCESS)
+            << "size=" << size;
+  }
+  EXPECT_EQ(spaces, 14u);
+
+  // The payload is empty when the action is CLEAR.
+  EXPECT_EQ(controller_.LeApcfServiceData(ApcfAction::CLEAR, 0, std::vector<uint8_t>(3), &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(spaces, 14u);
+  ASSERT_EQ(controller_.LeApcfServiceData(ApcfAction::CLEAR, 0, {}, &spaces), ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 16u);
+}
+
+TEST_F(LeApcfTest, AdTypeFilterValidation) {
+  uint8_t spaces = 0;
+  AddFilter(0);
+
+  // The AD data mask has the same size as the AD data.
+  EXPECT_EQ(controller_.LeApcfAdTypeFilter(ApcfAction::ADD, 0, 0x16, {0x01, 0x02}, {0xff},
+                                           &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(controller_.LeApcfAdTypeFilter(ApcfAction::DELETE, 0, 0x16, {0x01}, {0xff, 0xff},
+                                           &spaces),
+            ErrorCode::INVALID_HCI_COMMAND_PARAMETERS);
+  EXPECT_EQ(spaces, 16u);
+
+  ASSERT_EQ(controller_.LeApcfAdTypeFilter(ApcfAction::ADD, 0, 0x16, {0x01, 0x02}, {0xff, 0xff},
+                                           &spaces),
+            ErrorCode::SUCCESS);
+  ASSERT_EQ(controller_.LeApcfAdTypeFilter(ApcfAction::ADD, 0, 0x16, {}, {}, &spaces),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 14u);
+
+  ASSERT_EQ(controller_.LeApcfAdTypeFilter(ApcfAction::CLEAR, 0, 0x16, {}, {}, &spaces),
+            ErrorCode::SUCCESS);
+  EXPECT_EQ(spaces, 16u);
 }
 
 }  // namespace rootcanal
