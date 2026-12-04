@@ -136,6 +136,7 @@ cc_library_static {
 // compatible with Python or Rust.
 cc_library_host_shared {
     name: "lib_rootcanal_ffi",
+    stem: "librootcanal_ffi",
     defaults: [
         "rootcanal_defaults",
     ],
@@ -188,6 +189,7 @@ cc_test_host {
         "test/controller/le/le_add_device_to_filter_accept_list_with_proximity_threshold_test.cc",
         "test/controller/le/le_add_device_to_periodic_advertiser_list_test.cc",
         "test/controller/le/le_add_device_to_resolving_list_test.cc",
+        "test/controller/le/le_apcf_test.cc",
         "test/controller/le/le_big_terminate_ind_test.cc",
         "test/controller/le/le_clear_filter_accept_list_test.cc",
         "test/controller/le/le_clear_periodic_advertiser_list_test.cc",
@@ -312,14 +314,10 @@ cc_binary_host {
         "desktop/root_canal_main.cc",
         "desktop/test_environment.cc",
     ],
-    shared_libs: [
-        "libunwindstack",
-    ],
     whole_static_libs: [
         "libbt-rootcanal",
     ],
     static_libs: [
-        "breakpad_client",
         "fmtlib",
         "libcrypto",
         "libgflags",
