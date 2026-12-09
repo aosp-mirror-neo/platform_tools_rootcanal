@@ -136,8 +136,37 @@ bool operator==(AdTypeFilter const& lhs, AdTypeFilter const& rhs) {
 namespace rootcanal {
 
 using bluetooth::hci::ApcfAction;
+using bluetooth::hci::ApcfApplicationAddressType;
 using bluetooth::hci::ApcfFeatureSelection;
 using bluetooth::hci::DeliveryMode;
+
+static constexpr size_t kApcfMaxLocalNameSize = 29;
+
+static constexpr size_t kApcfMinManufacturerDataSize = 4;
+
+static bool IsValidApcfUuidDataSize(ApcfAction apcf_action, size_t size) {
+  switch (apcf_action) {
+    case ApcfAction::ADD:
+    case ApcfAction::DELETE:
+      return size == 4 || size == 8 || size == 32;
+    case ApcfAction::CLEAR:
+      return size == 0;
+    default:
+      return false;
+  }
+}
+
+static bool IsValidApcfMaskedDataSize(ApcfAction apcf_action, size_t size, size_t min_size) {
+  switch (apcf_action) {
+    case ApcfAction::ADD:
+    case ApcfAction::DELETE:
+      return size >= min_size && (size % 2) == 0;
+    case ApcfAction::CLEAR:
+      return size == 0;
+    default:
+      return false;
+  }
+}
 
 ErrorCode LeController::LeApcfEnable(bool apcf_enable) {
   apcf_scanner_.enable = apcf_enable;
@@ -259,6 +288,23 @@ ErrorCode LeController::LeApcfBroadcasterAddress(
         bluetooth::hci::Address apcf_broadcaster_address,
         bluetooth::hci::ApcfApplicationAddressType apcf_application_address_type,
         uint8_t* apcf_available_spaces) {
+  *apcf_available_spaces = properties_.le_apcf_broadcaster_address_filter_list_size -
+                           apcf_scanner_.broadcaster_address_filters.size();
+
+  // The address type is not used when the action is CLEAR.
+  if (apcf_action == ApcfAction::ADD || apcf_action == ApcfAction::DELETE) {
+    switch (apcf_application_address_type) {
+      case ApcfApplicationAddressType::PUBLIC:
+      case ApcfApplicationAddressType::RANDOM:
+      case ApcfApplicationAddressType::NOT_APPLICABLE:
+        break;
+      default:
+        INFO(id_, "invalid apcf application address type {:#x}",
+             static_cast<uint8_t>(apcf_application_address_type));
+        return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+    }
+  }
+
   ErrorCode status = apcf_scanner_.UpdateFilterList(
           apcf_scanner_.broadcaster_address_filters,
           properties_.le_apcf_broadcaster_address_filter_list_size, apcf_action,
@@ -277,6 +323,14 @@ ErrorCode LeController::LeApcfBroadcasterAddress(
 ErrorCode LeController::LeApcfServiceUuid(ApcfAction apcf_action, uint8_t apcf_filter_index,
                                           std::vector<uint8_t> apcf_uuid_data,
                                           uint8_t* apcf_available_spaces) {
+  *apcf_available_spaces = properties_.le_apcf_service_uuid_filter_list_size -
+                           apcf_scanner_.service_uuid_filters.size();
+
+  if (!IsValidApcfUuidDataSize(apcf_action, apcf_uuid_data.size())) {
+    INFO(id_, "invalid apcf service uuid data size {}", apcf_uuid_data.size());
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
   size_t uuid_data_size = apcf_uuid_data.size() / 2;
   std::vector<uint8_t> uuid_data(std::begin(apcf_uuid_data),
                                  std::begin(apcf_uuid_data) + uuid_data_size);
@@ -302,6 +356,14 @@ ErrorCode LeController::LeApcfServiceSolicitationUuid(ApcfAction apcf_action,
                                                       uint8_t apcf_filter_index,
                                                       std::vector<uint8_t> apcf_uuid_data,
                                                       uint8_t* apcf_available_spaces) {
+  *apcf_available_spaces = properties_.le_apcf_service_solicitation_uuid_filter_list_size -
+                           apcf_scanner_.service_solicitation_uuid_filters.size();
+
+  if (!IsValidApcfUuidDataSize(apcf_action, apcf_uuid_data.size())) {
+    INFO(id_, "invalid apcf service solicitation uuid data size {}", apcf_uuid_data.size());
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
   size_t uuid_data_size = apcf_uuid_data.size() / 2;
   std::vector<uint8_t> uuid_data(std::begin(apcf_uuid_data),
                                  std::begin(apcf_uuid_data) + uuid_data_size);
@@ -326,6 +388,28 @@ ErrorCode LeController::LeApcfServiceSolicitationUuid(ApcfAction apcf_action,
 ErrorCode LeController::LeApcfLocalName(ApcfAction apcf_action, uint8_t apcf_filter_index,
                                         std::vector<uint8_t> apcf_local_name,
                                         uint8_t* apcf_available_spaces) {
+  *apcf_available_spaces =
+          properties_.le_apcf_local_name_filter_list_size - apcf_scanner_.local_name_filters.size();
+
+  bool valid_local_name_size = false;
+  switch (apcf_action) {
+    case ApcfAction::ADD:
+    case ApcfAction::DELETE:
+      valid_local_name_size =
+              !apcf_local_name.empty() && apcf_local_name.size() <= kApcfMaxLocalNameSize;
+      break;
+    case ApcfAction::CLEAR:
+      valid_local_name_size = apcf_local_name.empty();
+      break;
+    default:
+      break;
+  }
+
+  if (!valid_local_name_size) {
+    INFO(id_, "invalid apcf local name size {}", apcf_local_name.size());
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
   ErrorCode status = apcf_scanner_.UpdateFilterList(apcf_scanner_.local_name_filters,
                                                     properties_.le_apcf_local_name_filter_list_size,
                                                     apcf_action,
@@ -344,6 +428,15 @@ ErrorCode LeController::LeApcfLocalName(ApcfAction apcf_action, uint8_t apcf_fil
 ErrorCode LeController::LeApcfManufacturerData(ApcfAction apcf_action, uint8_t apcf_filter_index,
                                                std::vector<uint8_t> apcf_manufacturer_data,
                                                uint8_t* apcf_available_spaces) {
+  *apcf_available_spaces = properties_.le_apcf_manufacturer_data_filter_list_size -
+                           apcf_scanner_.manufacturer_data_filters.size();
+
+  if (!IsValidApcfMaskedDataSize(apcf_action, apcf_manufacturer_data.size(),
+                                 kApcfMinManufacturerDataSize)) {
+    INFO(id_, "invalid apcf manufacturer data size {}", apcf_manufacturer_data.size());
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
   size_t manufacturer_data_size = apcf_manufacturer_data.size() / 2;
   std::vector<uint8_t> manufacturer_data(
           std::begin(apcf_manufacturer_data),
@@ -370,6 +463,14 @@ ErrorCode LeController::LeApcfManufacturerData(ApcfAction apcf_action, uint8_t a
 ErrorCode LeController::LeApcfServiceData(ApcfAction apcf_action, uint8_t apcf_filter_index,
                                           std::vector<uint8_t> apcf_service_data,
                                           uint8_t* apcf_available_spaces) {
+  *apcf_available_spaces = properties_.le_apcf_service_data_filter_list_size -
+                           apcf_scanner_.service_data_filters.size();
+
+  if (!IsValidApcfMaskedDataSize(apcf_action, apcf_service_data.size(), 0)) {
+    INFO(id_, "invalid apcf service data size {}", apcf_service_data.size());
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
   size_t service_data_size = apcf_service_data.size() / 2;
   std::vector<uint8_t> service_data(std::begin(apcf_service_data),
                                     std::begin(apcf_service_data) + service_data_size);
@@ -395,6 +496,16 @@ ErrorCode LeController::LeApcfAdTypeFilter(ApcfAction apcf_action, uint8_t apcf_
                                            uint8_t apcf_ad_type, std::vector<uint8_t> apcf_ad_data,
                                            std::vector<uint8_t> apcf_ad_data_mask,
                                            uint8_t* apcf_available_spaces) {
+  *apcf_available_spaces =
+          properties_.le_apcf_ad_type_filter_list_size - apcf_scanner_.ad_type_filters.size();
+
+  if ((apcf_action == ApcfAction::ADD || apcf_action == ApcfAction::DELETE) &&
+      apcf_ad_data.size() != apcf_ad_data_mask.size()) {
+    INFO(id_, "apcf ad data mask size {} does not match the ad data size {}",
+         apcf_ad_data_mask.size(), apcf_ad_data.size());
+    return ErrorCode::INVALID_HCI_COMMAND_PARAMETERS;
+  }
+
   ErrorCode status = apcf_scanner_.UpdateFilterList(
           apcf_scanner_.ad_type_filters, properties_.le_apcf_ad_type_filter_list_size, apcf_action,
           rootcanal::apcf::AdTypeFilter{
